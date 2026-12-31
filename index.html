@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111111">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Taxímetro</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b0b0b;color:#fff;min-height:100dvh}
+  .wrap{max-width:520px;margin:0 auto;padding:16px 16px 28px}
+  header{display:flex;align-items:center;gap:12px;padding:6px 2px 14px}
+  .taxi{background:#f7c948;color:#111;font-weight:900;letter-spacing:.08em;padding:8px 14px;border-radius:8px;font-size:18px;box-shadow:0 4px 0 #9a7b12}
+  header h1{font-size:18px;margin:0;font-weight:600;color:#ddd}
+  .rates{display:flex;gap:10px;margin-bottom:14px}
+  .rate{flex:1;background:#1c1c1e;border:1px solid #2c2c2e;border-radius:14px;padding:12px;text-align:center}
+  .rate small{display:block;color:#9e9ea7;font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}
+  .rate b{font-size:20px}
+  .meter{background:linear-gradient(180deg,#1a1a1a,#000);border:2px solid #2c2c2e;border-radius:22px;padding:20px 16px 16px;text-align:center;box-shadow:inset 0 0 40px rgba(0,0,0,.8)}
+  .label{color:#f7c948;font-size:12px;letter-spacing:.22em;text-transform:uppercase;font-weight:700}
+  #price{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:clamp(56px,16vw,84px);line-height:1.05;color:#ffb000;text-shadow:0 0 18px rgba(255,176,0,.45);font-weight:700;margin:6px 0 2px}
+  #price small{font-size:.45em;color:#ffcf5c}
+  .state{font-size:14px;color:#aaa;min-height:20px}
+  .grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:16px}
+  .stat{background:#1c1c1e;border-radius:14px;padding:12px 8px}
+  .stat small{display:block;color:#9e9ea7;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+  .stat b{font-size:20px;font-family:ui-monospace,monospace}
+  .modes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}
+  .mode{border:1px solid #333;background:#1c1c1e;color:#ddd;border-radius:14px;padding:14px;font-size:16px;font-weight:600;cursor:pointer}
+  .mode.active{background:#f7c948;color:#111;border-color:#f7c948}
+  .mode:disabled{opacity:.45}
+  .manual{display:none;background:#1c1c1e;border:1px solid #2c2c2e;border-radius:16px;padding:14px;margin-bottom:16px}
+  .manual.show{display:block}
+  .manual .row{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+  .manual button{width:64px;height:56px;border-radius:12px;border:1px solid #3a3a3c;background:#2c2c2e;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+  .manual button:active{transform:scale(.96)}
+  .manual input{width:110px;height:56px;text-align:center;font-size:22px;border-radius:12px;border:1px solid #3a3a3c;background:#000;color:#ffb000;font-family:ui-monospace,monospace}
+  .hint{color:#8e8e93;font-size:13px;text-align:center;margin-top:8px;line-height:1.4}
+  .controls{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  button.main{border:0;border-radius:18px;padding:22px 10px;font-size:20px;font-weight:800;cursor:pointer}
+  button.main:active{transform:scale(.98)}
+  #btnStart{background:#34c759;color:#fff}
+  #btnStart.stop{background:#ff3b30}
+  #btnPause{background:#2c2c2e;color:#fff;border:1px solid #3a3a3c}
+  #btnPause:disabled,#btnStart:disabled{opacity:.4}
+  .reset{width:100%;margin-top:12px;background:transparent;border:1px solid #3a3a3c;color:#aaa;border-radius:14px;padding:14px;font-size:15px;cursor:pointer}
+  .gps{margin-top:14px;font-size:13px;color:#8e8e93;text-align:center;min-height:18px}
+  .gps.ok{color:#30d158}
+  .gps.err{color:#ff6961}
+  details{margin-top:18px;background:#1c1c1e;border-radius:14px;padding:12px 14px;color:#ccc;font-size:14px;line-height:1.5}
+  details summary{cursor:pointer;font-weight:600;color:#fff}
+  kbd{background:#000;border:1px solid #3a3a3c;border-radius:6px;padding:1px 6px}
+  #btnInstall{width:100%;margin-bottom:12px;background:#f7c948;color:#111;border:0;border-radius:16px;padding:18px;font-size:18px;font-weight:800;cursor:pointer}
+  #btnInstall:active{transform:scale(.98)}
+  .install-note{margin:0 0 12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><div class="taxi">TAXI</div><h1>Taxímetro</h1></header>
+
+  <button id="btnInstall" type="button">📲 Añadir Taxímetro a la pantalla de inicio</button>
+  <p class="hint install-note" id="installNote">Pulsa el botón amarillo para ponerlo en tu pantalla de inicio. Si no se instala, en Chrome toca los tres puntos de arriba y elige <b style="color:#fff">«Añadir a pantalla de inicio»</b> o <b style="color:#fff">«Instalar aplicación»</b>.</p>
+
+  <div class="rates">
+    <div class="rate"><small>Bajada de bandera</small><b>2,35 €</b></div>
+    <div class="rate"><small>Por kilómetro</small><b>1,49 €/km</b></div>
+  </div>
+
+  <div class="meter">
+    <div class="label">Importe</div>
+    <div id="price">0,00 <small>€</small></div>
+    <div class="state" id="state">Pulsa Iniciar para empezar</div>
+    <div class="grid">
+      <div class="stat"><small>Distancia</small><b id="km">0,00</b> <span style="color:#888">km</span></div>
+      <div class="stat"><small>Tiempo</small><b id="time">00:00</b></div>
+      <div class="stat"><small>Velocidad</small><b id="speed">0</b> <span style="color:#888">km/h</span></div>
+    </div>
+  </div>
+
+  <div class="modes" role="group" aria-label="Modo">
+    <button class="mode active" id="modeGps" type="button">📍 GPS automático ✓</button>
+    <button class="mode" id="modeManual" type="button">✋ Manual (reserva)</button>
+  </div>
+  <p class="hint" style="margin:0 0 12px">Todo automático: pulsa <b style="color:#fff">Iniciar</b>, concede el permiso de ubicación y el taxímetro va sumando los kilómetros por GPS y calculando el precio solo.</p>
+
+  <div class="manual" id="manualBox">
+    <div class="row">
+      <button type="button" data-add="-0.1" aria-label="Quitar 0,1 km">−0,1</button>
+      <button type="button" data-add="-1" aria-label="Quitar 1 km">−1</button>
+      <input id="manualKm" type="number" inputmode="decimal" step="0.1" min="0" value="0" aria-label="Kilómetros">
+      <button type="button" data-add="1" aria-label="Añadir 1 km">+1</button>
+      <button type="button" data-add="0.1" aria-label="Añadir 0,1 km">+0,1</button>
+    </div>
+    <p class="hint">Escribe los kilómetros o usa los botones. El importe se actualiza al instante.</p>
+  </div>
+
+  <div class="controls">
+    <button class="main" id="btnStart" type="button">▶ Iniciar</button>
+    <button class="main" id="btnPause" type="button" disabled>⏸ Pausar</button>
+  </div>
+  <button class="reset" id="btnReset" type="button">Reiniciar a cero</button>
+
+  <p class="gps" id="gpsMsg"></p>
+  <p class="hint">Distancia estimada por GPS: mantén la pantalla encendida y la página visible. La señal puede fallar o ser imprecisa. No es un taxímetro homologado.</p>
+
+  <details>
+    <summary>Acceso directo en la pantalla de inicio</summary>
+    <p>Pulsa <b>«Añadir Taxímetro a la pantalla de inicio»</b> arriba. Si no se instala con el botón, en Chrome toca los tres puntos de arriba y elige <b>«Añadir a pantalla de inicio»</b> o <b>«Instalar aplicación»</b>. Te quedará como una app más, con su icono de TAXI.</p>
+    <p>En modo GPS, deja el teléfono en el salpicadero o soporte y concede el permiso de ubicación. Funciona mejor con datos móviles activos y sin ahorrar batería en esta página.</p>
+    <p>Tarifa aplicada: <b>2,35 €</b> de bajada de bandera al iniciar + <b>1,49 €</b> por cada kilómetro recorrido. Sin cargo por tiempo de espera.</p>
+  </details>
+</div>
+
+<script>
+(function(){
+  var FLAG = 2.35, PER_KM = 1.49;
+  var state = 'idle'; // idle | running | paused
+  var mode = 'gps';
+  var distanceKm = 0, manualKm = 0;
+  var startStamp = null, elapsedBeforePause = 0, timer = null;
+  var watchId = null, lastPos = null, wakeLock = null;
+
+  var $ = function(id){ return document.getElementById(id); };
+  var priceEl=$('price'), kmEl=$('km'), timeEl=$('time'), speedEl=$('speed'), stateEl=$('state'), gpsMsg=$('gpsMsg');
+  var btnStart=$('btnStart'), btnPause=$('btnPause'), btnReset=$('btnReset');
+  var modeGps=$('modeGps'), modeManual=$('modeManual'), manualBox=$('manualBox'), manualKmInput=$('manualKm');
+
+  function fmt(n, dec){
+    return n.toLocaleString('es-ES',{minimumFractionDigits:dec, maximumFractionDigits:dec});
+  }
+  function currentKm(){ return mode==='manual' ? manualKm : distanceKm; }
+  function render(){
+    var km = currentKm();
+    var total = state==='idle' && km===0 ? 0 : FLAG + km*PER_KM;
+    priceEl.innerHTML = fmt(total,2) + ' <small>€</small>';
+    kmEl.textContent = fmt(km,2);
+    if(mode==='manual' && document.activeElement !== manualKmInput){ manualKmInput.value = String(manualKm); }
+  }
+  function elapsedMs(){
+    if(state==='running' && startStamp) return elapsedBeforePause + (Date.now()-startStamp);
+    return elapsedBeforePause;
+  }
+  function renderTime(){
+    var s = Math.floor(elapsedMs()/1000);
+    var m = Math.floor(s/60), h = Math.floor(m/60);
+    var ss = String(s%60).padStart(2,'0'), mm = String(m%60).padStart(2,'0');
+    timeEl.textContent = h>0 ? h+':'+mm+':'+ss : mm+':'+ss;
+  }
+  function setStateText(){
+    if(state==='running') stateEl.textContent = mode==='gps' ? 'En marcha · midiendo con GPS' : 'En marcha · modo manual';
+    else if(state==='paused') stateEl.textContent = 'Pausado · pulsa Reanudar para seguir';
+    else stateEl.textContent = 'Pulsa Iniciar para empezar';
+  }
+  function updateButtons(){
+    btnStart.textContent = state==='running' ? '■ Parar' : (state==='paused' ? '■ Parar' : '▶ Iniciar');
+    btnStart.classList.toggle('stop', state!=='idle');
+    btnPause.disabled = state==='idle';
+    btnPause.textContent = state==='paused' ? '▶ Reanudar' : '⏸ Pausar';
+    modeGps.disabled = modeManual.disabled = state!=='idle';
+  }
+  function refresh(){ render(); renderTime(); setStateText(); updateButtons(); }
+
+  function haversineKm(a,b){
+    var R=6371, dLat=(b.lat-a.lat)*Math.PI/180, dLon=(b.lon-a.lon)*Math.PI/180;
+    var la1=a.lat*Math.PI/180, la2=b.lat*Math.PI/180;
+    var h=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(la1)*Math.cos(la2)*Math.sin(dLon/2)*Math.sin(dLon/2);
+    return 2*R*Math.asin(Math.min(1,Math.sqrt(h)));
+  }
+
+  function onPos(pos){
+    var lat=pos.coords.latitude, lon=pos.coords.longitude;
+    var acc=pos.coords.accuracy||0;
+    if(pos.coords.speed!=null && isFinite(pos.coords.speed)){
+      speedEl.textContent = Math.round(pos.coords.speed*3.6);
+    }
+    if(state!=='running') { lastPos=null; return; }
+    if(!isFinite(acc) || acc<=0 || acc>=65) { gpsMsg.textContent='Señal GPS débil. Buscando una ubicación más precisa…'; gpsMsg.className='gps err'; return; }
+    if(!lastPos){ lastPos={lat:lat,lon:lon}; gpsMsg.textContent='GPS listo · empezando a medir…'; gpsMsg.className='gps ok'; return; }
+    // Ignore noisy jumps: only count moves beyond ~10 m and with reasonable accuracy
+    var d = haversineKm(lastPos,{lat:lat,lon:lon});
+    if(d>0.010 && acc<65){
+      distanceKm += d;
+      lastPos={lat:lat,lon:lon};
+      render();
+    }
+    gpsMsg.textContent = 'GPS activo · precisión ±' + Math.round(acc) + ' m';
+    gpsMsg.className='gps ok';
+  }
+  function onPosErr(err){
+    gpsMsg.textContent = 'Sin GPS: ' + (err.message||'error de ubicación') + '. Puedes usar el modo Manual.';
+    gpsMsg.className='gps err';
+  }
+  function startGps(){
+    if(!('geolocation' in navigator)){ gpsMsg.textContent='Este teléfono no tiene GPS. Usa el modo Manual.'; gpsMsg.className='gps err'; return; }
+    gpsMsg.textContent='Pidiendo permiso de ubicación…';
+    watchId = navigator.geolocation.watchPosition(onPos,onPosErr,{enableHighAccuracy:true, maximumAge:1000, timeout:20000});
+  }
+  function stopGps(){
+    if(watchId!=null && navigator.geolocation){ navigator.geolocation.clearWatch(watchId); watchId=null; }
+    speedEl.textContent='0';
+  }
+  async function keepAwake(on){
+    try{
+      if(on && 'wakeLock' in navigator){ wakeLock = await navigator.wakeLock.request('screen'); }
+      else if(wakeLock){ await wakeLock.release(); wakeLock=null; }
+    }catch(e){}
+  }
+
+  function startTrip(){
+    if(state==='idle'){ distanceKm=0; elapsedBeforePause=0; }
+    lastPos=null;
+    state='running'; startStamp=Date.now();
+    if(timer) clearInterval(timer);
+    timer=setInterval(renderTime,250);
+    if(mode==='gps' && watchId==null) startGps();
+    keepAwake(true);
+    refresh();
+  }
+  function pauseTrip(){
+    if(state!=='running') return;
+    elapsedBeforePause = elapsedMs(); startStamp=null; state='paused';
+    if(timer){ clearInterval(timer); timer=null; }
+    refresh();
+  }
+  function resumeTrip(){ startTrip(); }
+  function stopTrip(){
+    if(state==='running') elapsedBeforePause = elapsedMs();
+    state='idle'; startStamp=null;
+    if(timer){ clearInterval(timer); timer=null; }
+    stopGps(); keepAwake(false);
+    stateEl.textContent='Viaje terminado · ' + fmt(FLAG+currentKm()*PER_KM,2) + ' € por ' + fmt(currentKm(),2) + ' km';
+    updateButtons(); renderTime();
+    if(navigator.vibrate) navigator.vibrate(120);
+  }
+  function resetAll(){
+    state='idle'; startStamp=null; elapsedBeforePause=0; distanceKm=0; manualKm=0; lastPos=null;
+    if(timer){ clearInterval(timer); timer=null; }
+    stopGps(); keepAwake(false);
+    manualKmInput.value='0';
+    refresh();
+  }
+
+  btnStart.addEventListener('click', function(){
+    if(state==='idle') startTrip();
+    else stopTrip();
+  });
+  btnPause.addEventListener('click', function(){
+    if(state==='running') pauseTrip(); else if(state==='paused') resumeTrip();
+  });
+  btnReset.addEventListener('click', resetAll);
+
+  modeGps.addEventListener('click', function(){
+    mode='gps'; modeGps.classList.add('active'); modeManual.classList.remove('active'); manualBox.classList.remove('show');
+    gpsMsg.textContent=''; if(state==='running') startGps(); refresh();
+  });
+  modeManual.addEventListener('click', function(){
+    mode='manual'; modeManual.classList.add('active'); modeGps.classList.remove('active'); manualBox.classList.add('show');
+    stopGps(); gpsMsg.textContent='Modo manual: añade los kilómetros recorridos.'; gpsMsg.className='gps'; refresh();
+  });
+
+  manualBox.addEventListener('click', function(e){
+    var b=e.target.closest('button[data-add]'); if(!b) return;
+    manualKm = Math.max(0, Math.round((manualKm + parseFloat(b.dataset.add))*10)/10);
+    render();
+    if(state==='idle' && manualKm>0){ stateEl.textContent='Pulsa Iniciar para empezar'; }
+  });
+  manualKmInput.addEventListener('input', function(){
+    var v=parseFloat(manualKmInput.value.replace(',','.'));
+    manualKm = isFinite(v) && v>0 ? v : 0;
+    render();
+  });
+
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState==='visible' && state==='running') keepAwake(true);
+  });
+
+  // PWA: service worker + install prompt
+  if('serviceWorker' in navigator){
+    window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
+  }
+  var deferredPrompt = null;
+  var btnInstall = $('btnInstall'), installNote = $('installNote');
+  window.addEventListener('beforeinstallprompt', function(e){
+    e.preventDefault(); deferredPrompt = e; btnInstall.hidden = false;
+    installNote.textContent = 'Pulsa el botón amarillo para poner Taxímetro en tu pantalla de inicio.';
+  });
+  window.addEventListener('appinstalled', function(){
+    deferredPrompt = null; btnInstall.hidden = true;
+    installNote.textContent = '✓ Taxímetro ya está en tu pantalla de inicio.';
+  });
+  btnInstall.addEventListener('click', async function(){
+    if(deferredPrompt){
+      deferredPrompt.prompt();
+      try{ await deferredPrompt.userChoice; }catch(err){}
+      deferredPrompt = null; btnInstall.hidden = true;
+    } else {
+      installNote.textContent = 'En Chrome: toca los tres puntos de arriba y elige «Añadir a pantalla de inicio» o «Instalar aplicación».';
+    }
+  });
+  if(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches){
+    btnInstall.hidden = true;
+    installNote.textContent = '✓ Estás dentro de la app Taxímetro instalada.';
+  }
+
+  refresh();
+})();
+</script>
+</body>
+</html>
