@@ -142,6 +142,7 @@
   function FLAG(){ return TARIFAS[tarifaViaje].flag; }
   function PER_KM(){ return TARIFAS[tarifaViaje].perKm; }
   var state = 'idle'; // idle | running | paused
+  var viajeTerminado = false;
   var mode = 'gps';
   var distanceKm = 0, manualKm = 0;
   var startStamp = null, elapsedBeforePause = 0, timer = null;
@@ -243,7 +244,7 @@
   }
 
   function startTrip(){
-    if(state==='idle'){ distanceKm=0; elapsedBeforePause=0; tarifaViaje = tarifa; }
+    if(state==='idle'){ distanceKm=0; elapsedBeforePause=0; tarifaViaje = tarifa; viajeTerminado=false; }
     lastPos=null;
     state='running'; startStamp=Date.now();
     if(timer) clearInterval(timer);
@@ -261,7 +262,7 @@
   function resumeTrip(){ startTrip(); }
   function stopTrip(){
     if(state==='running') elapsedBeforePause = elapsedMs();
-    state='idle'; startStamp=null;
+    state='idle'; startStamp=null; viajeTerminado=true;
     if(timer){ clearInterval(timer); timer=null; }
     stopGps(); keepAwake(false);
     stateEl.textContent='Viaje terminado (' + TARIFAS[tarifaViaje].nombre + ') · ' + fmt(FLAG()+currentKm()*PER_KM(),2) + ' € por ' + fmt(currentKm(),2) + ' km';
@@ -269,7 +270,7 @@
     if(navigator.vibrate) navigator.vibrate(120);
   }
   function resetAll(){
-    state='idle'; startStamp=null; elapsedBeforePause=0; distanceKm=0; manualKm=0; lastPos=null;
+    state='idle'; startStamp=null; elapsedBeforePause=0; distanceKm=0; manualKm=0; lastPos=null; viajeTerminado=false;
     if(timer){ clearInterval(timer); timer=null; }
     stopGps(); keepAwake(false);
     manualKmInput.value='0';
@@ -294,8 +295,14 @@
     stopGps(); gpsMsg.textContent='Modo manual: añade los kilómetros recorridos.'; gpsMsg.className='gps'; refresh();
   });
 
-  tarifaDia.addEventListener('click', function(){ tarifa='normal'; aplicarTarifaUI(); refresh(); });
-  tarifaNoche.addEventListener('click', function(){ tarifa='noche'; aplicarTarifaUI(); refresh(); });
+  function cambiarTarifa(nueva){
+    if(state!=='idle' || nueva===tarifa) return;
+    if(viajeTerminado) resetAll();
+    tarifa=nueva; tarifaViaje=nueva;
+    aplicarTarifaUI(); refresh();
+  }
+  tarifaDia.addEventListener('click', function(){ cambiarTarifa('normal'); });
+  tarifaNoche.addEventListener('click', function(){ cambiarTarifa('noche'); });
 
   manualBox.addEventListener('click', function(e){
     var b=e.target.closest('button[data-add]'); if(!b) return;
