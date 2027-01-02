@@ -60,6 +60,13 @@
   #btnInstall{width:100%;margin-bottom:12px;background:#f7c948;color:#111;border:0;border-radius:16px;padding:18px;font-size:18px;font-weight:800;cursor:pointer}
   #btnInstall:active{transform:scale(.98)}
   .install-note{margin:0 0 12px}
+  .tarifas{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+  .tarifa{border:1px solid #333;background:#1c1c1e;color:#ddd;border-radius:14px;padding:12px 10px;cursor:pointer;text-align:center}
+  .tarifa b{display:block;font-size:16px;margin-bottom:2px}
+  .tarifa span{display:block;font-size:13px;color:#9e9ea7;line-height:1.35}
+  .tarifa.active{background:#f7c948;color:#111;border-color:#f7c948}
+  .tarifa.active span{color:#333}
+  .tarifa:disabled{opacity:.45}
 </style>
 </head>
 <body>
@@ -69,9 +76,14 @@
   <button id="btnInstall" type="button">📲 Añadir Taxímetro a la pantalla de inicio</button>
   <p class="hint install-note" id="installNote">Pulsa el botón amarillo para ponerlo en tu pantalla de inicio. Si no se instala, en Chrome toca los tres puntos de arriba y elige <b style="color:#fff">«Añadir a pantalla de inicio»</b> o <b style="color:#fff">«Instalar aplicación»</b>.</p>
 
+  <div class="tarifas" role="group" aria-label="Tarifa">
+    <button class="tarifa active" id="tarifaDia" type="button"><b>☀️ Tarifa normal</b><span>Bajada 2,35 € · 1,49 €/km</span></button>
+    <button class="tarifa" id="tarifaNoche" type="button"><b>🌙 Nocturna / festiva</b><span>Bajada 2,90 € · 1,71 €/km</span></button>
+  </div>
+
   <div class="rates">
-    <div class="rate"><small>Bajada de bandera</small><b>2,35 €</b></div>
-    <div class="rate"><small>Por kilómetro</small><b>1,49 €/km</b></div>
+    <div class="rate"><small>Bajada de bandera</small><b id="rateFlag">2,35 €</b></div>
+    <div class="rate"><small>Por kilómetro</small><b id="rateKm">1,49 €/km</b></div>
   </div>
 
   <div class="meter">
@@ -115,13 +127,20 @@
     <summary>Acceso directo en la pantalla de inicio</summary>
     <p>Pulsa <b>«Añadir Taxímetro a la pantalla de inicio»</b> arriba. Si no se instala con el botón, en Chrome toca los tres puntos de arriba y elige <b>«Añadir a pantalla de inicio»</b> o <b>«Instalar aplicación»</b>. Te quedará como una app más, con su icono de TAXI.</p>
     <p>En modo GPS, deja el teléfono en el salpicadero o soporte y concede el permiso de ubicación. Funciona mejor con datos móviles activos y sin ahorrar batería en esta página.</p>
-    <p>Tarifa aplicada: <b>2,35 €</b> de bajada de bandera al iniciar + <b>1,49 €</b> por cada kilómetro recorrido. Sin cargo por tiempo de espera.</p>
+    <p>Tarifas: normal <b>2,35 €</b> de bajada de bandera + <b>1,49 €/km</b>; nocturna/festiva <b>2,90 €</b> + <b>1,71 €/km</b>. Elige la tarifa antes de pulsar Iniciar; queda fijada durante el viaje. Sin cargo por tiempo de espera.</p>
   </details>
 </div>
 
 <script>
 (function(){
-  var FLAG = 2.35, PER_KM = 1.49;
+  var TARIFAS = {
+    normal: { flag: 2.35, perKm: 1.49, nombre: 'Tarifa normal' },
+    noche:  { flag: 2.90, perKm: 1.71, nombre: 'Tarifa nocturna/festiva' }
+  };
+  var tarifa = 'normal';
+  var tarifaViaje = 'normal'; // tarifa fijada al iniciar el viaje
+  function FLAG(){ return TARIFAS[tarifaViaje].flag; }
+  function PER_KM(){ return TARIFAS[tarifaViaje].perKm; }
   var state = 'idle'; // idle | running | paused
   var mode = 'gps';
   var distanceKm = 0, manualKm = 0;
@@ -132,14 +151,22 @@
   var priceEl=$('price'), kmEl=$('km'), timeEl=$('time'), speedEl=$('speed'), stateEl=$('state'), gpsMsg=$('gpsMsg');
   var btnStart=$('btnStart'), btnPause=$('btnPause'), btnReset=$('btnReset');
   var modeGps=$('modeGps'), modeManual=$('modeManual'), manualBox=$('manualBox'), manualKmInput=$('manualKm');
+  var tarifaDia=$('tarifaDia'), tarifaNoche=$('tarifaNoche'), rateFlag=$('rateFlag'), rateKm=$('rateKm');
 
   function fmt(n, dec){
     return n.toLocaleString('es-ES',{minimumFractionDigits:dec, maximumFractionDigits:dec});
   }
   function currentKm(){ return mode==='manual' ? manualKm : distanceKm; }
+  function aplicarTarifaUI(){
+    var t = TARIFAS[tarifa];
+    rateFlag.textContent = fmt(t.flag,2) + ' €';
+    rateKm.textContent = fmt(t.perKm,2) + ' €/km';
+    tarifaDia.classList.toggle('active', tarifa==='normal');
+    tarifaNoche.classList.toggle('active', tarifa==='noche');
+  }
   function render(){
     var km = currentKm();
-    var total = state==='idle' && km===0 ? 0 : FLAG + km*PER_KM;
+    var total = state==='idle' && km===0 ? 0 : FLAG() + km*PER_KM();
     priceEl.innerHTML = fmt(total,2) + ' <small>€</small>';
     kmEl.textContent = fmt(km,2);
     if(mode==='manual' && document.activeElement !== manualKmInput){ manualKmInput.value = String(manualKm); }
@@ -165,6 +192,7 @@
     btnPause.disabled = state==='idle';
     btnPause.textContent = state==='paused' ? '▶ Reanudar' : '⏸ Pausar';
     modeGps.disabled = modeManual.disabled = state!=='idle';
+    tarifaDia.disabled = tarifaNoche.disabled = state!=='idle';
   }
   function refresh(){ render(); renderTime(); setStateText(); updateButtons(); }
 
@@ -215,7 +243,7 @@
   }
 
   function startTrip(){
-    if(state==='idle'){ distanceKm=0; elapsedBeforePause=0; }
+    if(state==='idle'){ distanceKm=0; elapsedBeforePause=0; tarifaViaje = tarifa; }
     lastPos=null;
     state='running'; startStamp=Date.now();
     if(timer) clearInterval(timer);
@@ -236,7 +264,7 @@
     state='idle'; startStamp=null;
     if(timer){ clearInterval(timer); timer=null; }
     stopGps(); keepAwake(false);
-    stateEl.textContent='Viaje terminado · ' + fmt(FLAG+currentKm()*PER_KM,2) + ' € por ' + fmt(currentKm(),2) + ' km';
+    stateEl.textContent='Viaje terminado (' + TARIFAS[tarifaViaje].nombre + ') · ' + fmt(FLAG()+currentKm()*PER_KM(),2) + ' € por ' + fmt(currentKm(),2) + ' km';
     updateButtons(); renderTime();
     if(navigator.vibrate) navigator.vibrate(120);
   }
@@ -265,6 +293,9 @@
     mode='manual'; modeManual.classList.add('active'); modeGps.classList.remove('active'); manualBox.classList.add('show');
     stopGps(); gpsMsg.textContent='Modo manual: añade los kilómetros recorridos.'; gpsMsg.className='gps'; refresh();
   });
+
+  tarifaDia.addEventListener('click', function(){ tarifa='normal'; aplicarTarifaUI(); refresh(); });
+  tarifaNoche.addEventListener('click', function(){ tarifa='noche'; aplicarTarifaUI(); refresh(); });
 
   manualBox.addEventListener('click', function(e){
     var b=e.target.closest('button[data-add]'); if(!b) return;
@@ -310,6 +341,7 @@
     installNote.textContent = '✓ Estás dentro de la app Taxímetro instalada.';
   }
 
+  aplicarTarifaUI();
   refresh();
 })();
 </script>
