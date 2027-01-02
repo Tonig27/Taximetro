@@ -61,6 +61,7 @@
   #btnInstall:active{transform:scale(.98)}
   .install-note{margin:0 0 12px}
   .tarifas{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+  .tarifa.auto{grid-column:1 / -1}
   .tarifa{border:1px solid #333;background:#1c1c1e;color:#ddd;border-radius:14px;padding:12px 10px;cursor:pointer;text-align:center}
   .tarifa b{display:block;font-size:16px;margin-bottom:2px}
   .tarifa span{display:block;font-size:13px;color:#9e9ea7;line-height:1.35}
@@ -77,9 +78,12 @@
   <p class="hint install-note" id="installNote">Pulsa el botón amarillo para ponerlo en tu pantalla de inicio. Si no se instala, en Chrome toca los tres puntos de arriba y elige <b style="color:#fff">«Añadir a pantalla de inicio»</b> o <b style="color:#fff">«Instalar aplicación»</b>.</p>
 
   <div class="tarifas" role="group" aria-label="Tarifa">
-    <button class="tarifa active" id="tarifaDia" type="button"><b>☀️ Tarifa normal</b><span>Bajada 2,35 € · 1,49 €/km</span></button>
+    <button class="tarifa auto active" id="tarifaAuto" type="button"><b>🤖 Automático</b><span id="tarifaAutoSub">Según la hora y los festivos</span></button>
+    <button class="tarifa" id="tarifaDia" type="button"><b>☀️ Tarifa normal</b><span>Bajada 2,35 € · 1,49 €/km</span></button>
     <button class="tarifa" id="tarifaNoche" type="button"><b>🌙 Nocturna / festiva</b><span>Bajada 2,90 € · 1,71 €/km</span></button>
   </div>
+  <p class="hint" id="tarifaReason" style="margin:-4px 0 12px"></p>
+  <p class="hint" id="festivosAviso" style="color:#f7c948;margin:0 0 12px">Festivos nacionales y valencianos de 2027 incluidos. Los festivos locales no se detectan: elige nocturna/festiva si corresponde.</p>
 
   <div class="rates">
     <div class="rate"><small>Bajada de bandera</small><b id="rateFlag">2,35 €</b></div>
@@ -127,7 +131,7 @@
     <summary>Acceso directo en la pantalla de inicio</summary>
     <p>Pulsa <b>«Añadir Taxímetro a la pantalla de inicio»</b> arriba. Si no se instala con el botón, en Chrome toca los tres puntos de arriba y elige <b>«Añadir a pantalla de inicio»</b> o <b>«Instalar aplicación»</b>. Te quedará como una app más, con su icono de TAXI.</p>
     <p>En modo GPS, deja el teléfono en el salpicadero o soporte y concede el permiso de ubicación. Funciona mejor con datos móviles activos y sin ahorrar batería en esta página.</p>
-    <p>Tarifas: normal <b>2,35 €</b> de bajada de bandera + <b>1,49 €/km</b>; nocturna/festiva <b>2,90 €</b> + <b>1,71 €/km</b>. Elige la tarifa antes de pulsar Iniciar; queda fijada durante el viaje. Sin cargo por tiempo de espera.</p>
+    <p>Tarifas: normal <b>2,35 €</b> de bajada de bandera + <b>1,49 €/km</b>; nocturna/festiva <b>2,90 €</b> + <b>1,71 €/km</b>. En modo <b>Automático</b> la app elige sola: nocturna/festiva de <b>21:00 a 07:00</b>, y <b>todo el día los domingos y festivos</b> (hasta las 07:00 del día siguiente). Si hace falta, toca ☀️ o 🌙 antes de Iniciar para forzar una tarifa; queda fijada durante el viaje. Sin cargo por tiempo de espera. Los festivos locales de cada pueblo no están incluidos: si ese día es fiesta en tu pueblo, toca 🌙 antes de iniciar.</p>
   </details>
 </div>
 
@@ -137,6 +141,29 @@
     normal: { flag: 2.35, perKm: 1.49, nombre: 'Tarifa normal' },
     noche:  { flag: 2.90, perKm: 1.71, nombre: 'Tarifa nocturna/festiva' }
   };
+  // Calendario publicado para 2027. No se extrapola a otros años.
+  var FESTIVOS_2027 = ['2027-01-01','2027-01-06','2027-03-19','2027-03-26','2027-03-29','2027-05-01','2027-10-09','2027-10-12','2027-11-01','2027-12-06','2027-12-08','2027-12-25'];
+  function pad2(n){ return String(n).padStart(2,'0'); }
+  function fechaClave(fecha){
+    return fecha.getUTCFullYear()+'-'+pad2(fecha.getUTCMonth()+1)+'-'+pad2(fecha.getUTCDate());
+  }
+  function esFestivo(fecha){ return FESTIVOS_2027.indexOf(fechaClave(fecha))>=0; }
+  function horaMadrid(instante){
+    var partes = new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(instante);
+    var p={}; partes.forEach(function(x){ p[x.type]=x.value; });
+    return {fecha:new Date(Date.UTC(+p.year,+p.month-1,+p.day)), hora:+p.hour};
+  }
+  function tarifaAutomatica(ahora){
+    var madrid=horaMadrid(ahora || new Date()), fecha=madrid.fecha, h=madrid.hora, dia=fecha.getUTCDay();
+    var ayer=new Date(fecha.getTime()-86400000);
+    var ayerEspecial = ayer.getUTCDay()===0 || esFestivo(ayer);
+    if(esFestivo(fecha) || dia===0) return { tarifa:'noche', motivo:'festivo' };
+    if(h>=21) return { tarifa:'noche', motivo:'nocturna' };
+    if(h<7) return { tarifa:'noche', motivo: ayerEspecial ? 'festivo' : 'nocturna' };
+    return { tarifa:'normal', motivo:'diurna' };
+  }
+  var modoTarifa = 'auto'; // 'auto' | 'normal' | 'noche'
+  var tarifaMotivo = 'diurna';
   var tarifa = 'normal';
   var tarifaViaje = 'normal'; // tarifa fijada al iniciar el viaje
   function FLAG(){ return TARIFAS[tarifaViaje].flag; }
@@ -153,6 +180,7 @@
   var btnStart=$('btnStart'), btnPause=$('btnPause'), btnReset=$('btnReset');
   var modeGps=$('modeGps'), modeManual=$('modeManual'), manualBox=$('manualBox'), manualKmInput=$('manualKm');
   var tarifaDia=$('tarifaDia'), tarifaNoche=$('tarifaNoche'), rateFlag=$('rateFlag'), rateKm=$('rateKm');
+  var tarifaAuto=$('tarifaAuto'), tarifaAutoSub=$('tarifaAutoSub'), tarifaReason=$('tarifaReason');
 
   function fmt(n, dec){
     return n.toLocaleString('es-ES',{minimumFractionDigits:dec, maximumFractionDigits:dec});
@@ -160,10 +188,30 @@
   function currentKm(){ return mode==='manual' ? manualKm : distanceKm; }
   function aplicarTarifaUI(){
     var t = TARIFAS[tarifa];
+    var year = horaMadrid(new Date()).fecha.getUTCFullYear();
+    $('festivosAviso').textContent = year===2027 ? 'Festivos nacionales y valencianos de 2027 incluidos. Los festivos locales no se detectan: elige nocturna/festiva si corresponde.' : 'Calendario de festivos de ' + year + ' no disponible. Comprueba los festivos y elige la tarifa manualmente; sí se detectan domingos y noches.';
     rateFlag.textContent = fmt(t.flag,2) + ' €';
     rateKm.textContent = fmt(t.perKm,2) + ' €/km';
-    tarifaDia.classList.toggle('active', tarifa==='normal');
-    tarifaNoche.classList.toggle('active', tarifa==='noche');
+    tarifaAuto.classList.toggle('active', modoTarifa==='auto');
+    tarifaDia.classList.toggle('active', modoTarifa==='normal');
+    tarifaNoche.classList.toggle('active', modoTarifa==='noche');
+    if(tarifaAutoSub) tarifaAutoSub.textContent = modoTarifa==='auto' ? ('Ahora: ' + (tarifa==='noche' ? 'nocturna/festiva' : 'normal')) : 'Toca para volver al automático';
+    if(tarifaReason){
+      if(modoTarifa==='auto'){
+        var m = tarifaMotivo==='nocturna' ? 'horario nocturno, de 21:00 a 07:00' : (tarifaMotivo==='festivo' ? 'domingo o festivo, todo el día hasta las 07:00' : 'día laborable, de 07:00 a 21:00');
+        tarifaReason.textContent = 'Automático: ahora toca ' + t.nombre + ' (' + m + '). Si hace falta, toca ☀️ o 🌙 para forzar otra tarifa antes de Iniciar.';
+      } else {
+        tarifaReason.textContent = 'Manual: has forzado ' + t.nombre + '. Toca 🤖 Automático para que vuelva a elegirla sola según la hora y los festivos.';
+      }
+    }
+  }
+  function actualizarAutoSiToca(){
+    if(modoTarifa!=='auto' || viajeTerminado) return;
+    var auto = tarifaAutomatica(new Date());
+    if(auto.tarifa!==tarifa || auto.motivo!==tarifaMotivo){
+      tarifa = auto.tarifa; tarifaMotivo = auto.motivo; tarifaViaje = tarifa;
+      aplicarTarifaUI();
+    }
   }
   function render(){
     var km = currentKm();
@@ -193,7 +241,7 @@
     btnPause.disabled = state==='idle';
     btnPause.textContent = state==='paused' ? '▶ Reanudar' : '⏸ Pausar';
     modeGps.disabled = modeManual.disabled = state!=='idle';
-    tarifaDia.disabled = tarifaNoche.disabled = state!=='idle';
+    tarifaDia.disabled = tarifaNoche.disabled = tarifaAuto.disabled = state!=='idle';
   }
   function refresh(){ render(); renderTime(); setStateText(); updateButtons(); }
 
@@ -244,7 +292,11 @@
   }
 
   function startTrip(){
-    if(state==='idle'){ distanceKm=0; elapsedBeforePause=0; tarifaViaje = tarifa; viajeTerminado=false; }
+    if(state==='idle'){
+      distanceKm=0; elapsedBeforePause=0; viajeTerminado=false;
+      if(modoTarifa==='auto'){ var auto=tarifaAutomatica(new Date()); tarifa=auto.tarifa; tarifaMotivo=auto.motivo; }
+      tarifaViaje = tarifa; aplicarTarifaUI();
+    }
     lastPos=null;
     state='running'; startStamp=Date.now();
     if(timer) clearInterval(timer);
@@ -274,6 +326,8 @@
     if(timer){ clearInterval(timer); timer=null; }
     stopGps(); keepAwake(false);
     manualKmInput.value='0';
+    if(modoTarifa==='auto'){ var auto=tarifaAutomatica(new Date()); tarifa=auto.tarifa; tarifaMotivo=auto.motivo; tarifaViaje=tarifa; }
+    aplicarTarifaUI();
     refresh();
   }
 
@@ -296,11 +350,16 @@
   });
 
   function cambiarTarifa(nueva){
-    if(state!=='idle' || nueva===tarifa) return;
+    if(state!=='idle') return;
+    if(nueva===modoTarifa){ if(nueva==='auto') actualizarAutoSiToca(); return; }
     if(viajeTerminado) resetAll();
-    tarifa=nueva; tarifaViaje=nueva;
+    modoTarifa=nueva;
+    if(nueva==='auto'){ var auto=tarifaAutomatica(new Date()); tarifa=auto.tarifa; tarifaMotivo=auto.motivo; }
+    else { tarifa=nueva; tarifaMotivo='manual'; }
+    tarifaViaje=tarifa;
     aplicarTarifaUI(); refresh();
   }
+  tarifaAuto.addEventListener('click', function(){ cambiarTarifa('auto'); });
   tarifaDia.addEventListener('click', function(){ cambiarTarifa('normal'); });
   tarifaNoche.addEventListener('click', function(){ cambiarTarifa('noche'); });
 
@@ -317,7 +376,10 @@
   });
 
   document.addEventListener('visibilitychange', function(){
-    if(document.visibilityState==='visible' && state==='running') keepAwake(true);
+    if(document.visibilityState==='visible'){
+      if(state==='running') keepAwake(true);
+      if(state==='idle') actualizarAutoSiToca();
+    }
   });
 
   // PWA: service worker + install prompt
@@ -350,6 +412,12 @@
 
   aplicarTarifaUI();
   refresh();
+
+  var autoIni = tarifaAutomatica(new Date());
+  tarifa = autoIni.tarifa; tarifaMotivo = autoIni.motivo; tarifaViaje = tarifa;
+  aplicarTarifaUI();
+  refresh();
+  setInterval(function(){ if(state==='idle') actualizarAutoSiToca(); }, 20000);
 })();
 </script>
 </body>
